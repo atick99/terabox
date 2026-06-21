@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terabox Downloader & Player</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; }
+    .glass { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px); }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-gray-950 to-black text-white min-h-screen">
+
+<div class="max-w-4xl mx-auto p-6">
+  <h1 class="text-4xl font-bold text-center mb-2 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">
+    Terabox Magic
+  </h1>
+  <p class="text-center text-gray-400 mb-10">সুন্দরভাবে ডাউনলোড করুন • স্ট্রিম করুন</p>
+
+  <!-- Input -->
+  <div class="glass rounded-3xl p-8 shadow-2xl border border-gray-800">
+    <div class="flex gap-3">
+      <input type="text" id="urlInput" 
+             placeholder="https://1024terabox.com/s/123abcxyz"
+             class="flex-1 bg-gray-900 border border-gray-700 rounded-2xl px-6 py-4 focus:outline-none focus:border-blue-500 text-lg">
+      <button onclick="fetchTerabox()" 
+              class="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 px-10 rounded-2xl font-semibold flex items-center gap-2">
+        <i class="fas fa-magic"></i> প্রসেস করুন
+      </button>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div id="result" class="hidden mt-8">
+    <div class="glass rounded-3xl overflow-hidden border border-gray-800">
+      <!-- Thumbnail -->
+      <div id="thumbnail" class="h-64 bg-gray-900 flex items-center justify-center relative">
+        <img id="thumbImg" class="max-h-full w-auto rounded-t-3xl" alt="thumbnail">
+        <div id="playOverlay" onclick="playVideo()" 
+             class="absolute inset-0 hidden flex items-center justify-center bg-black/50 hover:bg-black/30 transition-all cursor-pointer">
+          <i class="fas fa-play text-6xl text-white"></i>
+        </div>
+      </div>
+
+      <!-- Info -->
+      <div class="p-8">
+        <h2 id="fileName" class="text-2xl font-semibold mb-2"></h2>
+        <p id="fileSize" class="text-gray-400"></p>
+
+        <div class="flex gap-4 mt-8">
+          <button onclick="downloadFile()" 
+                  class="flex-1 bg-green-600 hover:bg-green-700 py-4 rounded-2xl font-bold flex items-center justify-center gap-2">
+            <i class="fas fa-download"></i> ডাউনলোড করুন
+          </button>
+          
+          <button onclick="playVideo()" 
+                  class="flex-1 bg-blue-600 hover:bg-blue-700 py-4 rounded-2xl font-bold flex items-center justify-center gap-2">
+            <i class="fas fa-play"></i> ভিডিও চালান
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Video Player -->
+    <div id="playerContainer" class="hidden mt-8 glass rounded-3xl p-4">
+      <video id="videoPlayer" class="w-full rounded-2xl" controls></video>
+      <button onclick="closePlayer()" 
+              class="mt-4 text-red-400 hover:text-red-500 flex items-center gap-2">
+        <i class="fas fa-times"></i> প্লেয়ার বন্ধ করুন
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+// তোমার API Key সেট করা হয়েছে
+const API_KEY = "sk_21efb05ddf0be6fa3d48248f8c60da46";
+
+async function fetchTerabox() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!url) return alert("লিংক দিন");
+
+  const resultDiv = document.getElementById('result');
+  resultDiv.classList.remove('hidden');
+
+  try {
+    const res = await fetch('https://xapiverse.com/api/terabox', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'xAPIverse-Key': API_KEY
+      },
+      body: JSON.stringify({ url: url })
+    });
+
+    const data = await res.json();
+
+    if (data.status !== "success") {
+      alert("কোনো সমস্যা হয়েছে: " + (data.message || "Invalid link"));
+      return;
+    }
+
+    // Show data
+    document.getElementById('fileName').textContent = data.data.name || "Terabox File";
+    document.getElementById('fileSize').textContent = `সাইজ: ${(data.data.size / (1024*1024*1024)).toFixed(2)} GB`;
+
+    if (data.data.thumbnail) {
+      document.getElementById('thumbImg').src = data.data.thumbnail;
+    }
+
+    window.currentData = data.data;
+
+    if (data.data.hls || data.data.stream_url) {
+      document.getElementById('playOverlay').classList.remove('hidden');
+    }
+
+  } catch (err) {
+    alert("এরর হয়েছে: " + err.message);
+  }
+}
+
+function downloadFile() {
+  if (!window.currentData || !window.currentData.download_url) {
+    alert("ডাউনলোড লিংক পাওয়া যায়নি");
+    return;
+  }
+  window.open(window.currentData.download_url, '_blank');
+}
+
+function playVideo() {
+  const data = window.currentData;
+  if (!data) return;
+
+  const container = document.getElementById('playerContainer');
+  const video = document.getElementById('videoPlayer');
+  container.classList.remove('hidden');
+
+  let sourceUrl = data.hls || data.stream_url || data.download_url;
+
+  if (sourceUrl.includes('.m3u8') && Hls.isSupported()) {
+    const hls = new Hls();
+    hls.loadSource(sourceUrl);
+    hls.attachMedia(video);
+  } else {
+    video.src = sourceUrl;
+  }
+
+  video.play();
+}
+
+function closePlayer() {
+  const video = document.getElementById('videoPlayer');
+  video.pause();
+  document.getElementById('playerContainer').classList.add('hidden');
+}
+</script>
+
+</body>
+</html>
